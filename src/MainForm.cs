@@ -180,7 +180,6 @@ namespace RdpUpnp
 
         private CheckBox _chkAutoStart;
         private CheckBox _chkAutoMapOnStart;
-        private CheckBox _chkDeleteOnExit;
 
         private TextBox _txtLog;
 
@@ -465,15 +464,13 @@ namespace RdpUpnp
                 BackColor = Color.Transparent
             };
 
-            _chkAutoStart = new CheckBox { Text = "开机自动启动", AutoSize = true, Margin = new Padding(0, 0, S(16), 0), ForeColor = Color.FromArgb(51, 65, 85) };
-            _chkAutoMapOnStart = new CheckBox { Text = "启动自动映射", AutoSize = true, Margin = new Padding(0, 0, S(16), 0), ForeColor = Color.FromArgb(51, 65, 85) };
-            _chkDeleteOnExit = new CheckBox { Text = "彻底退出时移除映射", AutoSize = true, Margin = new Padding(0), ForeColor = Color.FromArgb(51, 65, 85) };
+            _chkAutoStart = new CheckBox { Text = "开机自动启动", AutoSize = true, Margin = new Padding(0, 0, S(18), 0), ForeColor = Color.FromArgb(51, 65, 85) };
+            _chkAutoMapOnStart = new CheckBox { Text = "启动自动映射", AutoSize = true, Margin = new Padding(0), ForeColor = Color.FromArgb(51, 65, 85) };
 
             _chkAutoStart.CheckedChanged += (s, e) => OnAutoStartChanged();
             _chkAutoMapOnStart.CheckedChanged += (s, e) => SaveUiConfig();
-            _chkDeleteOnExit.CheckedChanged += (s, e) => SaveUiConfig();
 
-            optPanel.Controls.AddRange(new Control[] { _chkAutoStart, _chkAutoMapOnStart, _chkDeleteOnExit });
+            optPanel.Controls.AddRange(new Control[] { _chkAutoStart, _chkAutoMapOnStart });
 
             _btnExit = new FluentButton
             {
@@ -600,7 +597,6 @@ namespace RdpUpnp
 
             _chkAutoStart.Checked = _config.AutoStart;
             _chkAutoMapOnStart.Checked = _config.AutoMapOnStart;
-            _chkDeleteOnExit.Checked = _config.DeleteOnExit;
         }
 
         private int GetSelectedLeaseSeconds()
@@ -619,7 +615,6 @@ namespace RdpUpnp
             _config.CheckIntervalMinutes = (int)_numInterval.Value;
             _config.AutoStart = _chkAutoStart.Checked;
             _config.AutoMapOnStart = _chkAutoMapOnStart.Checked;
-            _config.DeleteOnExit = _chkDeleteOnExit.Checked;
             _config.Save();
         }
 
@@ -665,11 +660,33 @@ namespace RdpUpnp
 
         private async Task ExitApplicationAsync()
         {
-            if (_isActive && _chkDeleteOnExit.Checked)
-            {
-                await StopMappingAsync(true);
-            }
             _keepAliveTimer.Stop();
+            _btnExit.Enabled = false;
+            SetControlsBusy(true);
+            try
+            {
+                if (_gateway == null)
+                {
+                    var adapter = _cmbAdapter.SelectedItem as AdapterItem;
+                    if (adapter != null)
+                    {
+                        Log("正在退出，尝试探测网关并清理旧的 3389 映射...");
+                        _gateway = await UpnpClient.DiscoverGatewayAsync(adapter.IpAddress, 1500);
+                    }
+                }
+                if (_gateway != null)
+                {
+                    Log("正在强制清理网关上的 TCP+UDP :3389 映射...");
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "TCP", RdpPort);
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "UDP", RdpPort);
+                    Log("旧映射已清理完成。");
+                }
+            }
+            catch (Exception ex)
+            {
+                Log("退出清理映射时跳过: " + ex.Message);
+            }
+            _isActive = false;
             _allowExit = true;
             Close();
         }

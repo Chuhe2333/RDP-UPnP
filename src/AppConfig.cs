@@ -14,7 +14,6 @@ namespace RdpUpnp
         public int CheckIntervalMinutes { get; set; }
         public bool AutoStart { get; set; }
         public bool AutoMapOnStart { get; set; }
-        public bool DeleteOnExit { get; set; }
 
         public AppConfig()
         {
@@ -24,7 +23,6 @@ namespace RdpUpnp
             CheckIntervalMinutes = 5;
             AutoStart = false;
             AutoMapOnStart = false;
-            DeleteOnExit = false;
         }
 
         private static string ConfigDir
@@ -64,7 +62,6 @@ namespace RdpUpnp
                         case "CheckIntervalMinutes": if (int.TryParse(val, out n) && n >= 1 && n <= 1440) cfg.CheckIntervalMinutes = n; break;
                         case "AutoStart": if (bool.TryParse(val, out b)) cfg.AutoStart = b; break;
                         case "AutoMapOnStart": if (bool.TryParse(val, out b)) cfg.AutoMapOnStart = b; break;
-                        case "DeleteOnExit": if (bool.TryParse(val, out b)) cfg.DeleteOnExit = b; break;
                     }
                 }
             }
@@ -84,7 +81,6 @@ namespace RdpUpnp
                 sb.AppendLine("CheckIntervalMinutes=" + CheckIntervalMinutes);
                 sb.AppendLine("AutoStart=" + AutoStart);
                 sb.AppendLine("AutoMapOnStart=" + AutoMapOnStart);
-                sb.AppendLine("DeleteOnExit=" + DeleteOnExit);
                 File.WriteAllText(ConfigPath, sb.ToString(), Encoding.UTF8);
             }
             catch { }
