@@ -639,6 +639,12 @@ namespace RdpUpnp
 
         private async void MainForm_Load(object sender, EventArgs e)
         {
+            string installMsg = await Task.Run(() => AppConfig.EnsureInstalledToProgramFiles());
+            if (!string.IsNullOrEmpty(installMsg))
+            {
+                Log(installMsg);
+            }
+
             if (_config.AutoMapOnStart && _cmbAdapter.Items.Count > 0)
             {
                 await StartMappingAsync();

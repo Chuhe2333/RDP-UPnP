@@ -90,6 +90,9 @@ namespace RdpUpnp
             catch { }
         }
 
+        public const string InstallDir = @"C:\Program Files\RDP-UPnP";
+        public static readonly string InstalledExePath = Path.Combine(InstallDir, "RDP-UPnP.exe");
+
         private const string RunRegPath = @"Software\Microsoft\Windows\CurrentVersion\Run";
         private const string RunValueName = "RDP-UPnP";
 
@@ -100,13 +103,58 @@ namespace RdpUpnp
                 if (key == null) return;
                 if (enable)
                 {
-                    string exe = Application.ExecutablePath;
+                    string exe = File.Exists(InstalledExePath) ? InstalledExePath : Application.ExecutablePath;
                     key.SetValue(RunValueName, "\"" + exe + "\"");
                 }
                 else
                 {
                     key.DeleteValue(RunValueName, false);
                 }
+            }
+        }
+
+        public static string EnsureInstalledToProgramFiles()
+        {
+            try
+            {
+                string currentExe = Path.GetFullPath(Application.ExecutablePath);
+                string targetExe = Path.GetFullPath(InstalledExePath);
+                if (currentExe.Equals(targetExe, StringComparison.OrdinalIgnoreCase))
+                    return null;
+
+                if (File.Exists(targetExe))
+                {
+                    var srcInfo = new FileInfo(currentExe);
+                    var dstInfo = new FileInfo(targetExe);
+                    if (srcInfo.Length == dstInfo.Length && srcInfo.LastWriteTimeUtc <= dstInfo.LastWriteTimeUtc)
+                        return null;
+                }
+
+                try
+                {
+                    Directory.CreateDirectory(InstallDir);
+                    File.Copy(currentExe, targetExe, true);
+                    return "已自动同步程序到 " + targetExe;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    var psi = new System.Diagnostics.ProcessStartInfo
+                    {
+                        FileName = currentExe,
+                        Arguments = "--install-self \"" + currentExe + "\"",
+                        Verb = "runas",
+                        UseShellExecute = true
+                    };
+                    using (var proc = System.Diagnostics.Process.Start(psi))
+                    {
+                        if (proc != null) proc.WaitForExit(10000);
+                    }
+                    return File.Exists(targetExe) ? "已通过管理员授权同步程序到 " + targetExe : "未授权写入 Program Files，继续从当前路径运行。";
+                }
+            }
+            catch (Exception ex)
+            {
+                return "同步到 Program Files 跳过: " + ex.Message;
             }
         }
     }

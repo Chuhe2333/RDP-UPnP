@@ -14,6 +14,17 @@ namespace RdpUpnp
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args.Length >= 2 && args[0].Equals("--install-self", StringComparison.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    System.IO.Directory.CreateDirectory(AppConfig.InstallDir);
+                    System.IO.File.Copy(args[1], AppConfig.InstalledExePath, true);
+                    return 0;
+                }
+                catch { return 1; }
+            }
+
             if (args.Any(a => a.Equals("--self-test", StringComparison.OrdinalIgnoreCase)))
             {
                 return RunSelfTest();
