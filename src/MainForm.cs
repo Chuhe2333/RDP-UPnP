@@ -1,31 +1,173 @@
 using System;
-using System.Collections.Generic;
 using System.Drawing;
-using System.Linq;
+using System.Drawing.Drawing2D;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace RdpUpnp
 {
+    internal sealed class RoundedPanel : Panel
+    {
+        public int CornerRadius { get; set; }
+        public Color BorderColor { get; set; }
+        public Color FillColor { get; set; }
+
+        public RoundedPanel()
+        {
+            CornerRadius = 10;
+            BorderColor = Color.FromArgb(226, 232, 240);
+            FillColor = Color.White;
+            DoubleBuffered = true;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            using (var path = CreateRoundRect(rect, CornerRadius))
+            using (var fill = new SolidBrush(FillColor))
+            using (var pen = new Pen(BorderColor, 1f))
+            {
+                e.Graphics.FillPath(fill, path);
+                e.Graphics.DrawPath(pen, path);
+            }
+        }
+
+        public static GraphicsPath CreateRoundRect(Rectangle r, int radius)
+        {
+            int d = radius * 2;
+            var path = new GraphicsPath();
+            path.AddArc(r.X, r.Y, d, d, 180, 90);
+            path.AddArc(r.Right - d, r.Y, d, d, 270, 90);
+            path.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
+            path.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
+            path.CloseFigure();
+            return path;
+        }
+    }
+
+    internal sealed class FluentButton : Control
+    {
+        public int CornerRadius { get; set; }
+        public Color NormalBack { get; set; }
+        public Color HoverBack { get; set; }
+        public Color PressedBack { get; set; }
+        public Color DisabledBack { get; set; }
+        public Color NormalFore { get; set; }
+        public Color DisabledFore { get; set; }
+        public Color BorderColor { get; set; }
+
+        private bool _hover;
+        private bool _pressed;
+
+        public FluentButton()
+        {
+            CornerRadius = 8;
+            NormalBack = Color.White;
+            HoverBack = Color.FromArgb(241, 245, 249);
+            PressedBack = Color.FromArgb(226, 232, 240);
+            DisabledBack = Color.FromArgb(241, 245, 249);
+            NormalFore = Color.FromArgb(30, 41, 59);
+            DisabledFore = Color.FromArgb(148, 163, 184);
+            BorderColor = Color.FromArgb(203, 213, 225);
+            Cursor = Cursors.Hand;
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnMouseEnter(EventArgs e) { _hover = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { _hover = false; _pressed = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { if (e.Button == MouseButtons.Left) { _pressed = true; Invalidate(); } base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { _pressed = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnEnabledChanged(EventArgs e) { Cursor = Enabled ? Cursors.Hand : Cursors.Default; Invalidate(); base.OnEnabledChanged(e); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            Color bg = !Enabled ? DisabledBack : (_pressed ? PressedBack : (_hover ? HoverBack : NormalBack));
+            Color fg = !Enabled ? DisabledFore : NormalFore;
+
+            using (var path = RoundedPanel.CreateRoundRect(rect, CornerRadius))
+            using (var fill = new SolidBrush(bg))
+            {
+                e.Graphics.FillPath(fill, path);
+                if (BorderColor.A > 0)
+                {
+                    using (var pen = new Pen(Enabled ? BorderColor : Color.FromArgb(226, 232, 240), 1f))
+                    {
+                        e.Graphics.DrawPath(pen, path);
+                    }
+                }
+            }
+
+            TextRenderer.DrawText(e.Graphics, Text, Font, rect, fg,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+        }
+    }
+
+    internal sealed class StatusPill : Control
+    {
+        public Color PillBack { get; set; }
+        public Color PillFore { get; set; }
+        public Color DotColor { get; set; }
+
+        public StatusPill()
+        {
+            PillBack = Color.FromArgb(241, 245, 249);
+            PillFore = Color.FromArgb(100, 116, 139);
+            DotColor = Color.FromArgb(148, 163, 184);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+            var rect = new Rectangle(0, 0, Width - 1, Height - 1);
+            int radius = Math.Max(4, (Height - 2) / 2);
+            using (var path = RoundedPanel.CreateRoundRect(rect, radius))
+            using (var fill = new SolidBrush(PillBack))
+            {
+                e.Graphics.FillPath(fill, path);
+            }
+
+            int dotSize = 8;
+            int dotY = (Height - dotSize) / 2;
+            using (var dotBrush = new SolidBrush(DotColor))
+            {
+                e.Graphics.FillEllipse(dotBrush, 12, dotY, dotSize, dotSize);
+            }
+
+            var textRect = new Rectangle(24, 0, Width - 30, Height);
+            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, PillFore,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+        }
+    }
+
     public sealed class MainForm : Form
     {
-        private const int RdpInternalPort = 3389;
+        private const int RdpPort = 3389;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attr, ref int attrValue, int attrSize);
 
         private readonly AppConfig _config;
 
         private ComboBox _cmbAdapter;
-        private Button _btnRefreshAdapters;
-        private NumericUpDown _numExternalPort;
+        private FluentButton _btnRefreshAdapters;
         private ComboBox _cmbLease;
         private NumericUpDown _numInterval;
 
-        private Button _btnStart;
-        private Button _btnStop;
-        private Button _btnCheckNow;
-        private Button _btnCopyAddr;
+        private FluentButton _btnStart;
+        private FluentButton _btnStop;
+        private FluentButton _btnCheckNow;
+        private FluentButton _btnCopyAddr;
+        private FluentButton _btnClearLog;
+        private FluentButton _btnExit;
 
-        private Label _lblStatusBadge;
+        private StatusPill _statusPill;
         private Label _lblGatewayValue;
         private Label _lblWanIpValue;
         private Label _lblMappingValue;
@@ -34,12 +176,11 @@ namespace RdpUpnp
         private CheckBox _chkAutoStart;
         private CheckBox _chkAutoMapOnStart;
         private CheckBox _chkDeleteOnExit;
-        private Button _btnExit;
 
         private TextBox _txtLog;
 
         private System.Windows.Forms.Timer _keepAliveTimer;
-        private EventWaitHandle _showWindowEvent;
+        private readonly EventWaitHandle _showWindowEvent;
         private Thread _showWatcherThread;
 
         private UpnpGateway _gateway;
@@ -65,109 +206,123 @@ namespace RdpUpnp
             FormClosing += MainForm_FormClosing;
         }
 
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            try
+            {
+                // Windows 11 rounded corners + soft light caption tint
+                int cornerPref = 2; // DWMWCP_ROUND
+                DwmSetWindowAttribute(Handle, 33, ref cornerPref, sizeof(int));
+                int captionColor = ColorTranslator.ToWin32(Color.FromArgb(243, 246, 250));
+                DwmSetWindowAttribute(Handle, 35, ref captionColor, sizeof(int));
+            }
+            catch { }
+        }
+
         private void InitializeUi()
         {
-            Text = "RDP-UPnP  |  Windows 3389 远程桌面 UPnP 保活工具";
+            Text = "RDP-UPnP";
             StartPosition = FormStartPosition.CenterScreen;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            ClientSize = new Size(640, 620);
-            BackColor = Color.FromArgb(245, 247, 250);
+            ClientSize = new Size(668, 650);
+            BackColor = Color.FromArgb(243, 246, 250);
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
             Icon = SystemIcons.Shield;
 
-            int pad = 16;
+            int pad = 18;
             int cardW = ClientSize.Width - pad * 2;
-            int y = pad;
+            int y = 16;
 
-            // Header bar
-            var headerPanel = new Panel
+            // Header Card
+            var headerCard = new RoundedPanel
             {
                 Location = new Point(pad, y),
-                Size = new Size(cardW, 56),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
+                Size = new Size(cardW, 68),
+                CornerRadius = 12,
+                FillColor = Color.White,
+                BorderColor = Color.FromArgb(226, 232, 240)
             };
             var lblTitle = new Label
             {
-                Text = "RDP 3389 UPnP 映射与自动保活",
-                Font = new Font("Microsoft YaHei UI", 12.5f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(24, 34, 51),
+                Text = "RDP-UPnP",
+                Font = new Font("Microsoft YaHei UI", 13.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(15, 23, 42),
+                BackColor = Color.Transparent,
                 AutoSize = true,
-                Location = new Point(14, 14)
+                Location = new Point(18, 12)
             };
-            _lblStatusBadge = new Label
+            var lblSub = new Label
             {
-                Text = "  未启动  ",
-                Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
-                ForeColor = Color.FromArgb(90, 100, 115),
-                BackColor = Color.FromArgb(232, 236, 242),
+                Text = "Windows 远程桌面 (3389) UPnP 映射与自动保活 · 关闭窗口后台静默运行",
+                Font = new Font("Microsoft YaHei UI", 8.5f),
+                ForeColor = Color.FromArgb(100, 116, 139),
+                BackColor = Color.Transparent,
                 AutoSize = true,
-                Padding = new Padding(6, 4, 6, 4),
-                Location = new Point(cardW - 110, 15)
+                Location = new Point(18, 41)
             };
-            headerPanel.Controls.Add(lblTitle);
-            headerPanel.Controls.Add(_lblStatusBadge);
-            Controls.Add(headerPanel);
-            y += headerPanel.Height + 12;
+            _statusPill = new StatusPill
+            {
+                Text = "未启动",
+                Font = new Font("Microsoft YaHei UI", 9f, FontStyle.Bold),
+                Size = new Size(106, 28),
+                Location = new Point(cardW - 122, 20)
+            };
+            headerCard.Controls.AddRange(new Control[] { lblTitle, lblSub, _statusPill });
+            Controls.Add(headerCard);
+            y += headerCard.Height + 12;
 
-            // Settings card
-            var cfgCard = new Panel
+            // Config Card
+            var cfgCard = new RoundedPanel
             {
                 Location = new Point(pad, y),
                 Size = new Size(cardW, 142),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
+                CornerRadius = 12
             };
 
-            var lblAdapter = new Label { Text = "物理网卡", Location = new Point(14, 18), AutoSize = true, ForeColor = Color.FromArgb(60, 70, 85) };
+            var lblAdapter = new Label { Text = "物理网卡", Location = new Point(18, 20), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
             _cmbAdapter = new ComboBox
             {
-                Location = new Point(92, 14),
-                Size = new Size(cardW - 186, 28),
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Location = new Point(96, 16),
+                Size = new Size(cardW - 196, 28),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat
             };
-            _btnRefreshAdapters = new Button
+            _btnRefreshAdapters = new FluentButton
             {
                 Text = "刷新",
-                Location = new Point(cardW - 86, 13),
-                Size = new Size(72, 28),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(240, 243, 248)
+                Location = new Point(cardW - 90, 15),
+                Size = new Size(72, 29),
+                CornerRadius = 7
             };
-            _btnRefreshAdapters.FlatAppearance.BorderColor = Color.FromArgb(205, 212, 222);
             _btnRefreshAdapters.Click += (s, e) => LoadAdapters();
 
-            var lblPort = new Label { Text = "外网端口", Location = new Point(14, 58), AutoSize = true, ForeColor = Color.FromArgb(60, 70, 85) };
-            _numExternalPort = new NumericUpDown
+            var lblPort = new Label { Text = "映射端口", Location = new Point(18, 60), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
+            var lblPortFixed = new Label
             {
-                Location = new Point(92, 54),
-                Size = new Size(92, 26),
-                Minimum = 1,
-                Maximum = 65535,
-                Value = 53389
-            };
-            var lblInternal = new Label
-            {
-                Text = "-> 内网 TCP :3389 (RDP)",
-                Location = new Point(192, 58),
+                Text = "外网 TCP :3389  →  内网 TCP :3389",
+                Location = new Point(96, 60),
                 AutoSize = true,
-                ForeColor = Color.FromArgb(95, 108, 125)
+                Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(0, 103, 192),
+                BackColor = Color.Transparent
             };
 
-            var lblLease = new Label { Text = "租期模式", Location = new Point(386, 58), AutoSize = true, ForeColor = Color.FromArgb(60, 70, 85) };
+            var lblLease = new Label { Text = "租期模式", Location = new Point(386, 60), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
             _cmbLease = new ComboBox
             {
-                Location = new Point(458, 54),
-                Size = new Size(136, 26),
-                DropDownStyle = ComboBoxStyle.DropDownList
+                Location = new Point(460, 56),
+                Size = new Size(154, 26),
+                DropDownStyle = ComboBoxStyle.DropDownList,
+                FlatStyle = FlatStyle.Flat
             };
             _cmbLease.Items.AddRange(new object[] { "永久 (0s)", "1 小时 (3600s)", "24 小时 (86400s)" });
 
-            var lblInterval = new Label { Text = "保活巡检", Location = new Point(14, 98), AutoSize = true, ForeColor = Color.FromArgb(60, 70, 85) };
+            var lblInterval = new Label { Text = "保活巡检", Location = new Point(18, 100), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
             _numInterval = new NumericUpDown
             {
-                Location = new Point(92, 94),
+                Location = new Point(96, 97),
                 Size = new Size(68, 26),
                 Minimum = 1,
                 Maximum = 1440,
@@ -175,119 +330,119 @@ namespace RdpUpnp
             };
             var lblIntervalUnit = new Label
             {
-                Text = "分钟 / 次（检测到过期或光猫重启自动补上映射）",
-                Location = new Point(168, 98),
+                Text = "分钟 / 次（检测到映射过期或光猫重启自动补上）",
+                Location = new Point(172, 100),
                 AutoSize = true,
-                ForeColor = Color.FromArgb(95, 108, 125)
+                ForeColor = Color.FromArgb(100, 116, 139),
+                BackColor = Color.Transparent
             };
 
             cfgCard.Controls.AddRange(new Control[]
             {
                 lblAdapter, _cmbAdapter, _btnRefreshAdapters,
-                lblPort, _numExternalPort, lblInternal,
+                lblPort, lblPortFixed,
                 lblLease, _cmbLease,
                 lblInterval, _numInterval, lblIntervalUnit
             });
             Controls.Add(cfgCard);
             y += cfgCard.Height + 12;
 
-            // Action buttons row
-            _btnStart = new Button
+            // Action Buttons Row
+            _btnStart = new FluentButton
             {
                 Text = "开启 3389 映射并保活",
                 Location = new Point(pad, y),
-                Size = new Size(196, 38),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(0, 120, 212),
-                ForeColor = Color.White,
+                Size = new Size(206, 40),
+                CornerRadius = 8,
+                NormalBack = Color.FromArgb(0, 103, 192),
+                HoverBack = Color.FromArgb(24, 119, 204),
+                PressedBack = Color.FromArgb(0, 86, 160),
+                DisabledBack = Color.FromArgb(147, 197, 253),
+                NormalFore = Color.White,
+                DisabledFore = Color.White,
+                BorderColor = Color.Transparent,
                 Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold)
             };
-            _btnStart.FlatAppearance.BorderSize = 0;
             _btnStart.Click += async (s, e) => await StartMappingAsync();
 
-            _btnStop = new Button
+            _btnStop = new FluentButton
             {
                 Text = "停止并移除映射",
-                Location = new Point(pad + 206, y),
-                Size = new Size(146, 38),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
-                ForeColor = Color.FromArgb(196, 43, 28),
+                Location = new Point(pad + 216, y),
+                Size = new Size(146, 40),
+                CornerRadius = 8,
+                NormalBack = Color.White,
+                HoverBack = Color.FromArgb(254, 242, 242),
+                PressedBack = Color.FromArgb(254, 226, 226),
+                NormalFore = Color.FromArgb(185, 28, 28),
+                BorderColor = Color.FromArgb(252, 165, 165),
                 Enabled = false
             };
-            _btnStop.FlatAppearance.BorderColor = Color.FromArgb(225, 180, 175);
             _btnStop.Click += async (s, e) => await StopMappingAsync(true);
 
-            _btnCheckNow = new Button
+            _btnCheckNow = new FluentButton
             {
                 Text = "立即巡检 / 续期",
-                Location = new Point(pad + 362, y),
-                Size = new Size(134, 38),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
+                Location = new Point(pad + 372, y),
+                Size = new Size(138, 40),
+                CornerRadius = 8,
                 Enabled = false
             };
-            _btnCheckNow.FlatAppearance.BorderColor = Color.FromArgb(205, 212, 222);
             _btnCheckNow.Click += async (s, e) => await CheckAndRenewAsync(true);
 
-            _btnCopyAddr = new Button
+            _btnCopyAddr = new FluentButton
             {
-                Text = "复制连接地址",
-                Location = new Point(pad + 506, y),
-                Size = new Size(102, 38),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.White,
+                Text = "复制地址",
+                Location = new Point(pad + 520, y),
+                Size = new Size(cardW - 520, 40),
+                CornerRadius = 8,
                 Enabled = false
             };
-            _btnCopyAddr.FlatAppearance.BorderColor = Color.FromArgb(205, 212, 222);
             _btnCopyAddr.Click += (s, e) => CopyConnectAddress();
 
             Controls.AddRange(new Control[] { _btnStart, _btnStop, _btnCheckNow, _btnCopyAddr });
-            y += 48;
+            y += 52;
 
-            // Status card
-            var statusCard = new Panel
+            // Status Card
+            var statusCard = new RoundedPanel
             {
                 Location = new Point(pad, y),
-                Size = new Size(cardW, 118),
-                BackColor = Color.White,
-                BorderStyle = BorderStyle.FixedSingle
+                Size = new Size(cardW, 122),
+                CornerRadius = 12
             };
 
-            var l1 = new Label { Text = "UPnP 网关:", Location = new Point(14, 12), AutoSize = true, ForeColor = Color.FromArgb(100, 110, 125) };
-            _lblGatewayValue = new Label { Text = "-", Location = new Point(100, 12), AutoSize = true, ForeColor = Color.FromArgb(30, 40, 55) };
+            var l1 = new Label { Text = "UPnP 网关", Location = new Point(18, 14), AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), BackColor = Color.Transparent };
+            _lblGatewayValue = new Label { Text = "-", Location = new Point(108, 14), AutoSize = true, ForeColor = Color.FromArgb(15, 23, 42), BackColor = Color.Transparent };
 
-            var l2 = new Label { Text = "WAN IP:", Location = new Point(14, 38), AutoSize = true, ForeColor = Color.FromArgb(100, 110, 125) };
-            _lblWanIpValue = new Label { Text = "-", Location = new Point(100, 38), AutoSize = true, ForeColor = Color.FromArgb(30, 40, 55) };
+            var l2 = new Label { Text = "WAN IP", Location = new Point(18, 41), AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), BackColor = Color.Transparent };
+            _lblWanIpValue = new Label { Text = "-", Location = new Point(108, 41), AutoSize = true, ForeColor = Color.FromArgb(15, 23, 42), BackColor = Color.Transparent };
 
-            var l3 = new Label { Text = "映射规则:", Location = new Point(14, 64), AutoSize = true, ForeColor = Color.FromArgb(100, 110, 125) };
-            _lblMappingValue = new Label { Text = "-", Location = new Point(100, 64), AutoSize = true, ForeColor = Color.FromArgb(30, 40, 55) };
+            var l3 = new Label { Text = "当前映射", Location = new Point(18, 68), AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), BackColor = Color.Transparent };
+            _lblMappingValue = new Label { Text = "-", Location = new Point(108, 68), AutoSize = true, ForeColor = Color.FromArgb(15, 23, 42), BackColor = Color.Transparent };
 
-            var l4 = new Label { Text = "最近巡检:", Location = new Point(14, 90), AutoSize = true, ForeColor = Color.FromArgb(100, 110, 125) };
-            _lblLastCheckValue = new Label { Text = "-", Location = new Point(100, 90), AutoSize = true, ForeColor = Color.FromArgb(30, 40, 55) };
+            var l4 = new Label { Text = "最近巡检", Location = new Point(18, 95), AutoSize = true, ForeColor = Color.FromArgb(100, 116, 139), BackColor = Color.Transparent };
+            _lblLastCheckValue = new Label { Text = "-", Location = new Point(108, 95), AutoSize = true, ForeColor = Color.FromArgb(15, 23, 42), BackColor = Color.Transparent };
 
             statusCard.Controls.AddRange(new Control[]
             {
                 l1, _lblGatewayValue, l2, _lblWanIpValue, l3, _lblMappingValue, l4, _lblLastCheckValue
             });
             Controls.Add(statusCard);
-            y += statusCard.Height + 10;
+            y += statusCard.Height + 12;
 
-            // Options row
-            _chkAutoStart = new CheckBox { Text = "开机自动启动", Location = new Point(pad, y + 3), AutoSize = true };
-            _chkAutoMapOnStart = new CheckBox { Text = "启动自动开启映射", Location = new Point(pad + 130, y + 3), AutoSize = true };
-            _chkDeleteOnExit = new CheckBox { Text = "退出时移除映射", Location = new Point(pad + 290, y + 3), AutoSize = true };
+            // Options Row
+            _chkAutoStart = new CheckBox { Text = "开机自动启动", Location = new Point(pad + 2, y + 4), AutoSize = true, ForeColor = Color.FromArgb(51, 65, 85) };
+            _chkAutoMapOnStart = new CheckBox { Text = "启动自动开启映射", Location = new Point(pad + 132, y + 4), AutoSize = true, ForeColor = Color.FromArgb(51, 65, 85) };
+            _chkDeleteOnExit = new CheckBox { Text = "彻底退出时移除映射", Location = new Point(pad + 292, y + 4), AutoSize = true, ForeColor = Color.FromArgb(51, 65, 85) };
 
-            _btnExit = new Button
+            _btnExit = new FluentButton
             {
                 Text = "彻底退出",
-                Location = new Point(pad + cardW - 88, y - 1),
-                Size = new Size(88, 28),
-                FlatStyle = FlatStyle.Flat,
-                BackColor = Color.FromArgb(245, 245, 247),
-                ForeColor = Color.FromArgb(90, 96, 110)
+                Location = new Point(pad + cardW - 92, y),
+                Size = new Size(92, 30),
+                CornerRadius = 7,
+                NormalFore = Color.FromArgb(100, 116, 139)
             };
-            _btnExit.FlatAppearance.BorderColor = Color.FromArgb(205, 212, 222);
             _btnExit.Click += async (s, e) => await ExitApplicationAsync();
 
             _chkAutoStart.CheckedChanged += (s, e) => OnAutoStartChanged();
@@ -295,22 +450,58 @@ namespace RdpUpnp
             _chkDeleteOnExit.CheckedChanged += (s, e) => SaveUiConfig();
 
             Controls.AddRange(new Control[] { _chkAutoStart, _chkAutoMapOnStart, _chkDeleteOnExit, _btnExit });
-            y += 30;
+            y += 38;
 
-            // Log box
-            _txtLog = new TextBox
+            // Dark Terminal Log Card
+            var logCard = new RoundedPanel
             {
                 Location = new Point(pad, y),
                 Size = new Size(cardW, ClientSize.Height - y - pad),
+                CornerRadius = 12,
+                FillColor = Color.FromArgb(22, 27, 34),
+                BorderColor = Color.FromArgb(48, 54, 61)
+            };
+
+            var lblLogTitle = new Label
+            {
+                Text = "运行日志",
+                Font = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold),
+                ForeColor = Color.FromArgb(139, 148, 158),
+                BackColor = Color.Transparent,
+                AutoSize = true,
+                Location = new Point(14, 9)
+            };
+
+            _btnClearLog = new FluentButton
+            {
+                Text = "清空",
+                Location = new Point(cardW - 64, 6),
+                Size = new Size(50, 22),
+                CornerRadius = 5,
+                Font = new Font("Microsoft YaHei UI", 8f),
+                NormalBack = Color.FromArgb(33, 38, 45),
+                HoverBack = Color.FromArgb(48, 54, 61),
+                PressedBack = Color.FromArgb(60, 68, 76),
+                NormalFore = Color.FromArgb(180, 190, 200),
+                BorderColor = Color.FromArgb(48, 54, 61)
+            };
+            _btnClearLog.Click += (s, e) => _txtLog.Clear();
+
+            _txtLog = new TextBox
+            {
+                Location = new Point(12, 32),
+                Size = new Size(cardW - 24, logCard.Height - 42),
                 Multiline = true,
                 ReadOnly = true,
                 ScrollBars = ScrollBars.Vertical,
-                BackColor = Color.FromArgb(24, 28, 36),
-                ForeColor = Color.FromArgb(220, 230, 240),
+                BackColor = Color.FromArgb(22, 27, 34),
+                ForeColor = Color.FromArgb(201, 209, 217),
                 Font = new Font("Consolas", 9f),
-                BorderStyle = BorderStyle.FixedSingle
+                BorderStyle = BorderStyle.None
             };
-            Controls.Add(_txtLog);
+
+            logCard.Controls.AddRange(new Control[] { lblLogTitle, _btnClearLog, _txtLog });
+            Controls.Add(logCard);
         }
 
         private void InitializeTimer()
@@ -361,12 +552,11 @@ namespace RdpUpnp
                 int idx = adapters.FindIndex(a => a.Name.Equals(prevName, StringComparison.OrdinalIgnoreCase));
                 _cmbAdapter.SelectedIndex = idx >= 0 ? idx : 0;
             }
-            Log("已扫描本机网卡，共发现 " + adapters.Count + " 个可用 IPv4 接口。");
+            Log("已扫描本机网卡，发现 " + adapters.Count + " 个可用 IPv4 接口。");
         }
 
         private void ApplyConfigToUi()
         {
-            _numExternalPort.Value = Math.Max(1, Math.Min(65535, _config.ExternalPort));
             _numInterval.Value = Math.Max(1, Math.Min(1440, _config.CheckIntervalMinutes));
             if (_config.LeaseSeconds == 3600) _cmbLease.SelectedIndex = 1;
             else if (_config.LeaseSeconds == 86400) _cmbLease.SelectedIndex = 2;
@@ -388,7 +578,7 @@ namespace RdpUpnp
         {
             var adapter = _cmbAdapter.SelectedItem as AdapterItem;
             if (adapter != null) _config.AdapterName = adapter.Name;
-            _config.ExternalPort = (int)_numExternalPort.Value;
+            _config.ExternalPort = RdpPort;
             _config.LeaseSeconds = GetSelectedLeaseSeconds();
             _config.CheckIntervalMinutes = (int)_numInterval.Value;
             _config.AutoStart = _chkAutoStart.Checked;
@@ -455,13 +645,13 @@ namespace RdpUpnp
             _isBusy = true;
             SaveUiConfig();
             SetControlsBusy(true);
-            SetStatusBadge("正在连接...", Color.FromArgb(180, 110, 0), Color.FromArgb(255, 244, 214));
+            SetStatus("连接中...", Color.FromArgb(180, 83, 9), Color.FromArgb(254, 243, 199), Color.FromArgb(245, 158, 11));
 
             try
             {
-                int extPort = (int)_numExternalPort.Value;
+                int extPort = RdpPort;
                 int reqLease = GetSelectedLeaseSeconds();
-                Log(string.Format("正在通过网卡 {0} ({1}) 探测 UPnP 网关...", adapter.Name, adapter.IpAddress));
+                Log(string.Format("正在通过 {0} ({1}) 探测 UPnP 网关...", adapter.Name, adapter.IpAddress));
 
                 _gateway = await UpnpClient.DiscoverGatewayAsync(adapter.IpAddress);
                 Log(string.Format("发现网关: {0} ({1})", _gateway.FriendlyName, _gateway.ControlUrl));
@@ -477,7 +667,7 @@ namespace RdpUpnp
                 }
 
                 int actualLease = await UpnpClient.AddPortMappingWithFallbackAsync(
-                    _gateway, extPort, adapter.IpAddress, RdpInternalPort, reqLease, "Windows-RDP-UPnP");
+                    _gateway, extPort, adapter.IpAddress, RdpPort, reqLease, "Windows-RDP-UPnP");
 
                 _activeLocalIp = adapter.IpAddress;
                 _activeExternalPort = extPort;
@@ -487,11 +677,11 @@ namespace RdpUpnp
 
                 _lblGatewayValue.Text = string.Format("{0} ({1})", _gateway.FriendlyName, _gateway.GatewayIp);
                 _lblWanIpValue.Text = UpnpClient.ClassifyWanIp(wanIp);
-                _lblMappingValue.Text = string.Format("外网 TCP :{0} -> {1}:{2}  (租期: {3})",
-                    extPort, adapter.IpAddress, RdpInternalPort, actualLease == 0 ? "永久" : actualLease + "s");
+                _lblMappingValue.Text = string.Format("外网 TCP :{0}  →  {1}:{2}   (租期: {3})",
+                    extPort, adapter.IpAddress, RdpPort, actualLease == 0 ? "永久" : actualLease + "s");
                 _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (已生效)";
 
-                SetStatusBadge("  运行保活中  ", Color.FromArgb(16, 124, 16), Color.FromArgb(223, 246, 221));
+                SetStatus("保活运行中", Color.FromArgb(21, 128, 61), Color.FromArgb(220, 252, 231), Color.FromArgb(34, 197, 94));
 
                 int intervalMs = Math.Max(60000, (int)_numInterval.Value * 60 * 1000);
                 if (actualLease > 0 && actualLease * 500 < intervalMs)
@@ -501,13 +691,13 @@ namespace RdpUpnp
                 _keepAliveTimer.Interval = intervalMs;
                 _keepAliveTimer.Start();
 
-                Log(string.Format("映射成功: 外网 :{0} -> {1}:3389，实际租期={2}，每 {3} 分钟巡检保活。",
+                Log(string.Format("映射成功: 外网 :{0} -> {1}:3389，租期={2}，每 {3} 分钟巡检保活。",
                     extPort, adapter.IpAddress, actualLease == 0 ? "永久(0)" : actualLease + "s", intervalMs / 60000));
             }
             catch (Exception ex)
             {
                 _isActive = false;
-                SetStatusBadge("  启动失败  ", Color.FromArgb(196, 43, 28), Color.FromArgb(253, 231, 233));
+                SetStatus("启动失败", Color.FromArgb(185, 28, 28), Color.FromArgb(254, 226, 226), Color.FromArgb(239, 68, 68));
                 Log("开启映射失败: " + ex.Message);
             }
             finally
@@ -541,7 +731,6 @@ namespace RdpUpnp
                 }
                 if (needRediscover)
                 {
-                    // Gateway control URL or port may have changed after router reboot -> re-discover
                     Log("网关无响应，尝试重新发现 UPnP 网关...");
                     _gateway = await UpnpClient.DiscoverGatewayAsync(_activeLocalIp);
                     entry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, _activeExternalPort);
@@ -550,7 +739,7 @@ namespace RdpUpnp
                 bool needRenew =
                     entry == null ||
                     !entry.Enabled ||
-                    entry.InternalPort != RdpInternalPort ||
+                    entry.InternalPort != RdpPort ||
                     !string.Equals(entry.InternalClient, _activeLocalIp, StringComparison.OrdinalIgnoreCase) ||
                     (entry.LeaseDuration > 0 && entry.LeaseDuration < Math.Max(600, (int)_numInterval.Value * 120));
 
@@ -558,14 +747,14 @@ namespace RdpUpnp
                 {
                     Log("检测到映射过期、丢失或即将到期，正在自动续期...");
                     _activeLeaseSeconds = await UpnpClient.AddPortMappingWithFallbackAsync(
-                        _gateway, _activeExternalPort, _activeLocalIp, RdpInternalPort, GetSelectedLeaseSeconds(), "Windows-RDP-UPnP");
+                        _gateway, _activeExternalPort, _activeLocalIp, RdpPort, GetSelectedLeaseSeconds(), "Windows-RDP-UPnP");
                     _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (已自动续期)";
                     Log("自动续期成功，3389 映射已恢复。");
                 }
                 else
                 {
                     _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (正常)";
-                    if (manual) Log("巡检正常：映射规则仍生效。");
+                    if (manual) Log("巡检正常：3389 映射规则生效中。");
                 }
 
                 try
@@ -582,7 +771,7 @@ namespace RdpUpnp
             catch (Exception ex)
             {
                 _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (巡检异常)";
-                Log("巡检/续期异常（将在下个周期自动重试）: " + ex.Message);
+                Log("巡检/续期异常（下个周期自动重试）: " + ex.Message);
             }
             finally
             {
@@ -614,7 +803,7 @@ namespace RdpUpnp
             {
                 _isActive = false;
                 _isBusy = false;
-                SetStatusBadge("  已停止  ", Color.FromArgb(90, 100, 115), Color.FromArgb(232, 236, 242));
+                SetStatus("已停止", Color.FromArgb(100, 116, 139), Color.FromArgb(241, 245, 249), Color.FromArgb(148, 163, 184));
                 _lblMappingValue.Text = "-";
                 SetControlsBusy(false);
             }
@@ -625,14 +814,13 @@ namespace RdpUpnp
             if (string.IsNullOrEmpty(_lastExternalIp) || _activeExternalPort <= 0) return;
             string addr = string.Format("{0}:{1}", _lastExternalIp, _activeExternalPort);
             Clipboard.SetText(addr);
-            Log("已复制连接地址到剪贴板: " + addr);
+            Log("已复制连接地址: " + addr);
         }
 
         private void SetControlsBusy(bool busy)
         {
             _cmbAdapter.Enabled = !busy && !_isActive;
             _btnRefreshAdapters.Enabled = !busy && !_isActive;
-            _numExternalPort.Enabled = !busy && !_isActive;
             _cmbLease.Enabled = !busy && !_isActive;
             _numInterval.Enabled = !busy && !_isActive;
 
@@ -642,12 +830,13 @@ namespace RdpUpnp
             _btnCopyAddr.Enabled = !busy && _isActive && !string.IsNullOrEmpty(_lastExternalIp);
         }
 
-        private void SetStatusBadge(string text, Color fg, Color bg)
+        private void SetStatus(string text, Color fg, Color bg, Color dot)
         {
-            _lblStatusBadge.Text = text;
-            _lblStatusBadge.ForeColor = fg;
-            _lblStatusBadge.BackColor = bg;
-            _lblStatusBadge.Left = _lblStatusBadge.Parent.Width - _lblStatusBadge.Width - 14;
+            _statusPill.Text = text;
+            _statusPill.PillFore = fg;
+            _statusPill.PillBack = bg;
+            _statusPill.DotColor = dot;
+            _statusPill.Invalidate();
         }
 
         private void Log(string message)

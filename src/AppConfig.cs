@@ -19,7 +19,7 @@ namespace RdpUpnp
         public AppConfig()
         {
             AdapterName = "";
-            ExternalPort = 53389;
+            ExternalPort = 3389;
             LeaseSeconds = 0;
             CheckIntervalMinutes = 5;
             AutoStart = false;

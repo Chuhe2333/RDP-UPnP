@@ -57,7 +57,7 @@ namespace RdpUpnp
                 string wanIp = UpnpClient.GetExternalIpAsync(gw).GetAwaiter().GetResult();
                 Console.WriteLine("WAN IP:  " + UpnpClient.ClassifyWanIp(wanIp));
 
-                const int testPort = 53389;
+                const int testPort = 3389;
                 int lease = UpnpClient.AddPortMappingWithFallbackAsync(gw, testPort, adapter.IpAddress, 3389, 0, "RDP-UPnP-SelfTest")
                     .GetAwaiter().GetResult();
                 Console.WriteLine("AddPortMapping OK (lease=" + lease + ")");
