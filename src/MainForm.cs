@@ -244,7 +244,8 @@ namespace RdpUpnp
             ClientSize = new Size(S(740), S(680));
             BackColor = Color.FromArgb(243, 246, 250);
             Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Regular);
-            Icon = SystemIcons.Shield;
+            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? SystemIcons.Shield; }
+            catch { Icon = SystemIcons.Shield; }
 
             int pad = S(18);
             int cardW = ClientSize.Width - pad * 2;
@@ -638,6 +639,12 @@ namespace RdpUpnp
             if (!string.IsNullOrEmpty(installMsg))
             {
                 Log(installMsg);
+            }
+
+            string lnkMsg = await Task.Run(() => AppConfig.EnsureStartMenuShortcut());
+            if (!string.IsNullOrEmpty(lnkMsg))
+            {
+                Log(lnkMsg);
             }
 
             if (_config.AutoMapOnStart && _cmbAdapter.Items.Count > 0)

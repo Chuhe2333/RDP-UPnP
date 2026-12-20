@@ -16,7 +16,7 @@
 - 租期模式可选：`永久 (0s)`、`1 小时 (3600s)`、`24 小时 (86400s)`，自动兼容不同光猫/路由器
 - 定时巡检保活（默认每 5 分钟检查一次，丢失/过期自动续期）
 - 一键复制连接地址（`<WAN_IP>:<外网端口>`）
-- 启动后自动将自身同步复制到 `C:\Program Files\RDP-UPnP\RDP-UPnP.exe`，开机自启优先指向该固定路径
+- 启动后自动将自身同步复制到 `C:\Program Files\RDP-UPnP\RDP-UPnP.exe`，并自动在开始菜单（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\RDP-UPnP.lnk`）创建快捷方式
 - 支持 Windows 开机自动启动、启动后自动开启映射
 - 无托盘常驻：点击关闭 `X` 隐藏到后台继续保活，再次双击 `RDP-UPnP.exe` 即可唤回主窗口；点击窗口内「彻底退出」强制清理网关上的 `TCP+UDP :3389` 旧映射并结束进程
 

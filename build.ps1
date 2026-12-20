@@ -13,6 +13,7 @@ $outExe = "$PSScriptRoot\dist\RDP-UPnP.exe"
     /optimize+ `
     /platform:anycpu `
     /utf8output `
+    /win32icon:"$PSScriptRoot\app.ico" `
     /out:$outExe `
     /r:System.dll `
     /r:System.Core.dll `

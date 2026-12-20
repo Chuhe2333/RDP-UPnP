@@ -153,5 +153,50 @@ namespace RdpUpnp
                 return "同步到 Program Files 跳过: " + ex.Message;
             }
         }
+
+        public static string EnsureStartMenuShortcut()
+        {
+            try
+            {
+                string programsDir = Environment.GetFolderPath(Environment.SpecialFolder.Programs);
+                if (string.IsNullOrEmpty(programsDir)) return null;
+
+                string lnkPath = Path.Combine(programsDir, "RDP-UPnP.lnk");
+                string targetExe = File.Exists(InstalledExePath)
+                    ? Path.GetFullPath(InstalledExePath)
+                    : Path.GetFullPath(Application.ExecutablePath);
+
+                Type shellType = Type.GetTypeFromProgID("WScript.Shell");
+                if (shellType == null) return null;
+
+                object shell = Activator.CreateInstance(shellType);
+                try
+                {
+                    object shortcut = shellType.InvokeMember("CreateShortcut",
+                        System.Reflection.BindingFlags.InvokeMethod, null, shell, new object[] { lnkPath });
+                    Type scType = shortcut.GetType();
+                    string existingTarget = (scType.InvokeMember("TargetPath",
+                        System.Reflection.BindingFlags.GetProperty, null, shortcut, null) ?? "").ToString();
+
+                    if (File.Exists(lnkPath) && existingTarget.Equals(targetExe, StringComparison.OrdinalIgnoreCase))
+                        return null;
+
+                    scType.InvokeMember("TargetPath", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { targetExe });
+                    scType.InvokeMember("WorkingDirectory", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { Path.GetDirectoryName(targetExe) });
+                    scType.InvokeMember("IconLocation", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { targetExe + ",0" });
+                    scType.InvokeMember("Description", System.Reflection.BindingFlags.SetProperty, null, shortcut, new object[] { "RDP-UPnP - Windows 3389 UPnP 端口映射与保活" });
+                    scType.InvokeMember("Save", System.Reflection.BindingFlags.InvokeMethod, null, shortcut, null);
+                    return "已创建开始菜单快捷方式: " + lnkPath;
+                }
+                finally
+                {
+                    if (shell != null) System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+                }
+            }
+            catch (Exception ex)
+            {
+                return "创建开始菜单快捷方式失败: " + ex.Message;
+            }
+        }
     }
 }
