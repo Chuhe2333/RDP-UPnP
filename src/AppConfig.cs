@@ -23,7 +23,7 @@ namespace RdpUpnp
             LeaseSeconds = 0;
             CheckIntervalMinutes = 5;
             AutoStart = false;
-            AutoMapOnStart = true;
+            AutoMapOnStart = false;
             DeleteOnExit = false;
         }
 
