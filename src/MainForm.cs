@@ -162,6 +162,7 @@ namespace RdpUpnp
 
         private ComboBox _cmbAdapter;
         private FluentButton _btnRefreshAdapters;
+        private NumericUpDown _numExternalPort;
         private ComboBox _cmbLease;
         private NumericUpDown _numInterval;
 
@@ -316,11 +317,19 @@ namespace RdpUpnp
             };
             _btnRefreshAdapters.Click += (s, e) => LoadAdapters();
 
-            var lblPort = new Label { Text = "映射端口", Location = new Point(S(20), S(64)), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
+            var lblPort = new Label { Text = "外网端口", Location = new Point(S(20), S(64)), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
+            _numExternalPort = new NumericUpDown
+            {
+                Location = new Point(colValX, S(61)),
+                Size = new Size(S(84), S(26)),
+                Minimum = 1,
+                Maximum = 65535,
+                Value = RdpPort
+            };
             var lblPortFixed = new Label
             {
-                Text = "外网 TCP+UDP :3389  →  内网 :3389",
-                Location = new Point(colValX, S(64)),
+                Text = "TCP+UDP  →  内网 :3389",
+                Location = new Point(colValX + S(92), S(64)),
                 AutoSize = true,
                 Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
                 ForeColor = Color.FromArgb(0, 103, 192),
@@ -358,7 +367,7 @@ namespace RdpUpnp
             cfgCard.Controls.AddRange(new Control[]
             {
                 lblAdapter, _cmbAdapter, _btnRefreshAdapters,
-                lblPort, lblPortFixed,
+                lblPort, _numExternalPort, lblPortFixed,
                 lblLease, _cmbLease,
                 lblInterval, _numInterval, lblIntervalUnit
             });
@@ -591,6 +600,7 @@ namespace RdpUpnp
 
         private void ApplyConfigToUi()
         {
+            _numExternalPort.Value = Math.Max(1, Math.Min(65535, _config.ExternalPort));
             _numInterval.Value = Math.Max(1, Math.Min(1440, _config.CheckIntervalMinutes));
             if (_config.LeaseSeconds == 3600) _cmbLease.SelectedIndex = 1;
             else if (_config.LeaseSeconds == 86400) _cmbLease.SelectedIndex = 2;
@@ -611,7 +621,7 @@ namespace RdpUpnp
         {
             var adapter = _cmbAdapter.SelectedItem as AdapterItem;
             if (adapter != null) _config.AdapterName = adapter.Name;
-            _config.ExternalPort = RdpPort;
+            _config.ExternalPort = (int)_numExternalPort.Value;
             _config.LeaseSeconds = GetSelectedLeaseSeconds();
             _config.CheckIntervalMinutes = (int)_numInterval.Value;
             _config.AutoStart = _chkAutoStart.Checked;
@@ -683,9 +693,10 @@ namespace RdpUpnp
                 }
                 if (_gateway != null)
                 {
-                    Log("正在强制清理网关上的 TCP+UDP :3389 映射...");
-                    await UpnpClient.DeletePortMappingAsync(_gateway, "TCP", RdpPort);
-                    await UpnpClient.DeletePortMappingAsync(_gateway, "UDP", RdpPort);
+                    int portToClean = _activeExternalPort > 0 ? _activeExternalPort : (int)_numExternalPort.Value;
+                    Log("正在强制清理网关上的 TCP+UDP :" + portToClean + " 映射...");
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "TCP", portToClean);
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "UDP", portToClean);
                     Log("旧映射已清理完成。");
                 }
             }
@@ -715,7 +726,7 @@ namespace RdpUpnp
 
             try
             {
-                int extPort = RdpPort;
+                int extPort = (int)_numExternalPort.Value;
                 int reqLease = GetSelectedLeaseSeconds();
                 Log(string.Format("正在通过 {0} ({1}) 探测 UPnP 网关...", adapter.Name, adapter.IpAddress));
 
@@ -908,6 +919,7 @@ namespace RdpUpnp
         {
             _cmbAdapter.Enabled = !busy && !_isActive;
             _btnRefreshAdapters.Enabled = !busy && !_isActive;
+            _numExternalPort.Enabled = !busy && !_isActive;
             _cmbLease.Enabled = !busy && !_isActive;
             _numInterval.Enabled = !busy && !_isActive;
 
