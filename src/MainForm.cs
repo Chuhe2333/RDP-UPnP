@@ -319,7 +319,7 @@ namespace RdpUpnp
             var lblPort = new Label { Text = "映射端口", Location = new Point(S(20), S(64)), AutoSize = true, ForeColor = Color.FromArgb(71, 85, 105), BackColor = Color.Transparent };
             var lblPortFixed = new Label
             {
-                Text = "外网 TCP :3389  →  内网 :3389",
+                Text = "外网 TCP+UDP :3389  →  内网 :3389",
                 Location = new Point(colValX, S(64)),
                 AutoSize = true,
                 Font = new Font("Microsoft YaHei UI", 9.5f, FontStyle.Bold),
@@ -702,8 +702,11 @@ namespace RdpUpnp
                     Log("查询 WAN IP 失败（不影响映射）: " + ex.Message);
                 }
 
-                int actualLease = await UpnpClient.AddPortMappingWithFallbackAsync(
-                    _gateway, extPort, adapter.IpAddress, RdpPort, reqLease, "Windows-RDP-UPnP");
+                int tcpLease = await UpnpClient.AddPortMappingWithFallbackAsync(
+                    _gateway, "TCP", extPort, adapter.IpAddress, RdpPort, reqLease, "Windows-RDP-UPnP-TCP");
+                int udpLease = await UpnpClient.AddPortMappingWithFallbackAsync(
+                    _gateway, "UDP", extPort, adapter.IpAddress, RdpPort, reqLease, "Windows-RDP-UPnP-UDP");
+                int actualLease = (tcpLease > 0 && udpLease > 0) ? Math.Min(tcpLease, udpLease) : Math.Max(tcpLease, udpLease);
 
                 _activeLocalIp = adapter.IpAddress;
                 _activeExternalPort = extPort;
@@ -713,7 +716,7 @@ namespace RdpUpnp
 
                 _lblGatewayValue.Text = string.Format("{0} ({1})", _gateway.FriendlyName, _gateway.GatewayIp);
                 _lblWanIpValue.Text = UpnpClient.ClassifyWanIp(wanIp);
-                _lblMappingValue.Text = string.Format("外网 TCP :{0}  →  {1}:{2}   (租期: {3})",
+                _lblMappingValue.Text = string.Format("外网 TCP+UDP :{0}  →  {1}:{2}   (租期: {3})",
                     extPort, adapter.IpAddress, RdpPort, actualLease == 0 ? "永久" : actualLease + "s");
                 _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (已生效)";
 
@@ -727,7 +730,7 @@ namespace RdpUpnp
                 _keepAliveTimer.Interval = intervalMs;
                 _keepAliveTimer.Start();
 
-                Log(string.Format("映射成功: 外网 :{0} -> {1}:3389，租期={2}，每 {3} 分钟巡检保活。",
+                Log(string.Format("映射成功: 外网 TCP+UDP :{0} -> {1}:3389，租期={2}，每 {3} 分钟巡检保活。",
                     extPort, adapter.IpAddress, actualLease == 0 ? "永久(0)" : actualLease + "s", intervalMs / 60000));
             }
             catch (Exception ex)
@@ -755,11 +758,13 @@ namespace RdpUpnp
                     _gateway = await UpnpClient.DiscoverGatewayAsync(_activeLocalIp);
                 }
 
-                PortMappingEntry entry = null;
+                PortMappingEntry tcpEntry = null;
+                PortMappingEntry udpEntry = null;
                 bool needRediscover = false;
                 try
                 {
-                    entry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, _activeExternalPort);
+                    tcpEntry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, "TCP", _activeExternalPort);
+                    udpEntry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, "UDP", _activeExternalPort);
                 }
                 catch
                 {
@@ -769,28 +774,34 @@ namespace RdpUpnp
                 {
                     Log("网关无响应，尝试重新发现 UPnP 网关...");
                     _gateway = await UpnpClient.DiscoverGatewayAsync(_activeLocalIp);
-                    entry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, _activeExternalPort);
+                    tcpEntry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, "TCP", _activeExternalPort);
+                    udpEntry = await UpnpClient.GetSpecificPortMappingAsync(_gateway, "UDP", _activeExternalPort);
                 }
 
-                bool needRenew =
-                    entry == null ||
-                    !entry.Enabled ||
-                    entry.InternalPort != RdpPort ||
-                    !string.Equals(entry.InternalClient, _activeLocalIp, StringComparison.OrdinalIgnoreCase) ||
-                    (entry.LeaseDuration > 0 && entry.LeaseDuration < Math.Max(600, (int)_numInterval.Value * 120));
+                int renewThreshold = Math.Max(600, (int)_numInterval.Value * 120);
+                bool tcpNeed = IsEntryExpiredOrInvalid(tcpEntry, renewThreshold);
+                bool udpNeed = IsEntryExpiredOrInvalid(udpEntry, renewThreshold);
 
-                if (needRenew)
+                if (tcpNeed || udpNeed)
                 {
-                    Log("检测到映射过期、丢失或即将到期，正在自动续期...");
-                    _activeLeaseSeconds = await UpnpClient.AddPortMappingWithFallbackAsync(
-                        _gateway, _activeExternalPort, _activeLocalIp, RdpPort, GetSelectedLeaseSeconds(), "Windows-RDP-UPnP");
+                    Log("检测到 TCP/UDP 映射过期、丢失或即将到期，正在自动续期...");
+                    if (tcpNeed)
+                    {
+                        _activeLeaseSeconds = await UpnpClient.AddPortMappingWithFallbackAsync(
+                            _gateway, "TCP", _activeExternalPort, _activeLocalIp, RdpPort, GetSelectedLeaseSeconds(), "Windows-RDP-UPnP-TCP");
+                    }
+                    if (udpNeed)
+                    {
+                        _activeLeaseSeconds = await UpnpClient.AddPortMappingWithFallbackAsync(
+                            _gateway, "UDP", _activeExternalPort, _activeLocalIp, RdpPort, GetSelectedLeaseSeconds(), "Windows-RDP-UPnP-UDP");
+                    }
                     _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (已自动续期)";
-                    Log("自动续期成功，3389 映射已恢复。");
+                    Log("自动续期成功，TCP+UDP 3389 映射已恢复。");
                 }
                 else
                 {
                     _lblLastCheckValue.Text = DateTime.Now.ToString("HH:mm:ss") + "  (正常)";
-                    if (manual) Log("巡检正常：3389 映射规则生效中。");
+                    if (manual) Log("巡检正常：TCP+UDP 3389 映射规则生效中。");
                 }
 
                 try
@@ -826,9 +837,10 @@ namespace RdpUpnp
             {
                 if (removeRemote && _gateway != null && _activeExternalPort > 0)
                 {
-                    Log("正在从网关移除 UPnP 映射 :" + _activeExternalPort + " ...");
-                    await UpnpClient.DeletePortMappingAsync(_gateway, _activeExternalPort);
-                    Log("映射已移除。");
+                    Log("正在从网关移除 UPnP 映射 TCP+UDP :" + _activeExternalPort + " ...");
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "TCP", _activeExternalPort);
+                    await UpnpClient.DeletePortMappingAsync(_gateway, "UDP", _activeExternalPort);
+                    Log("TCP+UDP 映射已移除。");
                 }
             }
             catch (Exception ex)
@@ -843,6 +855,15 @@ namespace RdpUpnp
                 _lblMappingValue.Text = "-";
                 SetControlsBusy(false);
             }
+        }
+
+        private bool IsEntryExpiredOrInvalid(PortMappingEntry entry, int renewThreshold)
+        {
+            return entry == null ||
+                !entry.Enabled ||
+                entry.InternalPort != RdpPort ||
+                !string.Equals(entry.InternalClient, _activeLocalIp, StringComparison.OrdinalIgnoreCase) ||
+                (entry.LeaseDuration > 0 && entry.LeaseDuration < renewThreshold);
         }
 
         private void CopyConnectAddress()

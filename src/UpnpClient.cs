@@ -39,6 +39,7 @@ namespace RdpUpnp
 
     public sealed class PortMappingEntry
     {
+        public string Protocol { get; set; }
         public int ExternalPort { get; set; }
         public int InternalPort { get; set; }
         public string InternalClient { get; set; }
@@ -230,6 +231,7 @@ namespace RdpUpnp
 
         public static Task<int> AddPortMappingWithFallbackAsync(
             UpnpGateway gw,
+            string protocol,
             int externalPort,
             string internalClient,
             int internalPort,
@@ -240,7 +242,7 @@ namespace RdpUpnp
             {
                 try
                 {
-                    AddPortMapping(gw, externalPort, internalClient, internalPort, preferredLeaseSeconds, description);
+                    AddPortMapping(gw, protocol, externalPort, internalClient, internalPort, preferredLeaseSeconds, description);
                     return preferredLeaseSeconds;
                 }
                 catch (UpnpSoapException ex)
@@ -248,12 +250,12 @@ namespace RdpUpnp
                     // 725 = OnlyPermanentLeasesSupported; other routers reject 0 and require finite lease
                     if (ex.ErrorCode == 725 && preferredLeaseSeconds != 0)
                     {
-                        AddPortMapping(gw, externalPort, internalClient, internalPort, 0, description);
+                        AddPortMapping(gw, protocol, externalPort, internalClient, internalPort, 0, description);
                         return 0;
                     }
                     if (preferredLeaseSeconds == 0 && (ex.ErrorCode == 718 || ex.ErrorCode == 725 || ex.ErrorCode == 501 || ex.ErrorCode == 402))
                     {
-                        AddPortMapping(gw, externalPort, internalClient, internalPort, 3600, description);
+                        AddPortMapping(gw, protocol, externalPort, internalClient, internalPort, 3600, description);
                         return 3600;
                     }
                     throw;
@@ -263,6 +265,7 @@ namespace RdpUpnp
 
         public static void AddPortMapping(
             UpnpGateway gw,
+            string protocol,
             int externalPort,
             string internalClient,
             int internalPort,
@@ -274,19 +277,19 @@ namespace RdpUpnp
                 "<u:AddPortMapping xmlns:u=\"{0}\">" +
                 "<NewRemoteHost></NewRemoteHost>" +
                 "<NewExternalPort>{1}</NewExternalPort>" +
-                "<NewProtocol>TCP</NewProtocol>" +
-                "<NewInternalPort>{2}</NewInternalPort>" +
-                "<NewInternalClient>{3}</NewInternalClient>" +
+                "<NewProtocol>{2}</NewProtocol>" +
+                "<NewInternalPort>{3}</NewInternalPort>" +
+                "<NewInternalClient>{4}</NewInternalClient>" +
                 "<NewEnabled>1</NewEnabled>" +
-                "<NewPortMappingDescription>{4}</NewPortMappingDescription>" +
-                "<NewLeaseDuration>{5}</NewLeaseDuration>" +
+                "<NewPortMappingDescription>{5}</NewPortMappingDescription>" +
+                "<NewLeaseDuration>{6}</NewLeaseDuration>" +
                 "</u:AddPortMapping>",
-                gw.ServiceType, externalPort, internalPort, internalClient, safeDesc, leaseSeconds);
+                gw.ServiceType, externalPort, protocol, internalPort, internalClient, safeDesc, leaseSeconds);
 
             InvokeSoap(gw, "AddPortMapping", body);
         }
 
-        public static Task<PortMappingEntry> GetSpecificPortMappingAsync(UpnpGateway gw, int externalPort)
+        public static Task<PortMappingEntry> GetSpecificPortMappingAsync(UpnpGateway gw, string protocol, int externalPort)
         {
             return Task.Run(() =>
             {
@@ -296,9 +299,9 @@ namespace RdpUpnp
                         "<u:GetSpecificPortMappingEntry xmlns:u=\"{0}\">" +
                         "<NewRemoteHost></NewRemoteHost>" +
                         "<NewExternalPort>{1}</NewExternalPort>" +
-                        "<NewProtocol>TCP</NewProtocol>" +
+                        "<NewProtocol>{2}</NewProtocol>" +
                         "</u:GetSpecificPortMappingEntry>",
-                        gw.ServiceType, externalPort);
+                        gw.ServiceType, externalPort, protocol);
 
                     string resp = InvokeSoap(gw, "GetSpecificPortMappingEntry", body);
                     int inPort;
@@ -309,6 +312,7 @@ namespace RdpUpnp
 
                     return new PortMappingEntry
                     {
+                        Protocol = protocol,
                         ExternalPort = externalPort,
                         InternalPort = inPort,
                         InternalClient = ExtractXmlTag(resp, "NewInternalClient") ?? "",
@@ -326,7 +330,7 @@ namespace RdpUpnp
             });
         }
 
-        public static Task DeletePortMappingAsync(UpnpGateway gw, int externalPort)
+        public static Task DeletePortMappingAsync(UpnpGateway gw, string protocol, int externalPort)
         {
             return Task.Run(() =>
             {
@@ -336,9 +340,9 @@ namespace RdpUpnp
                         "<u:DeletePortMapping xmlns:u=\"{0}\">" +
                         "<NewRemoteHost></NewRemoteHost>" +
                         "<NewExternalPort>{1}</NewExternalPort>" +
-                        "<NewProtocol>TCP</NewProtocol>" +
+                        "<NewProtocol>{2}</NewProtocol>" +
                         "</u:DeletePortMapping>",
-                        gw.ServiceType, externalPort);
+                        gw.ServiceType, externalPort, protocol);
 
                     InvokeSoap(gw, "DeletePortMapping", body);
                 }

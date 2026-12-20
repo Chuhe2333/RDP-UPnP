@@ -58,20 +58,23 @@ namespace RdpUpnp
                 Console.WriteLine("WAN IP:  " + UpnpClient.ClassifyWanIp(wanIp));
 
                 const int testPort = 3389;
-                int lease = UpnpClient.AddPortMappingWithFallbackAsync(gw, testPort, adapter.IpAddress, 3389, 0, "RDP-UPnP-SelfTest")
-                    .GetAwaiter().GetResult();
-                Console.WriteLine("AddPortMapping OK (lease=" + lease + ")");
-
-                var entry = UpnpClient.GetSpecificPortMappingAsync(gw, testPort).GetAwaiter().GetResult();
-                if (entry == null || entry.InternalPort != 3389 || entry.InternalClient != adapter.IpAddress)
+                foreach (var proto in new[] { "TCP", "UDP" })
                 {
-                    Console.WriteLine("SELF-TEST FAIL: verification mismatch");
-                    return 2;
-                }
-                Console.WriteLine("Verify OK: :" + entry.ExternalPort + " -> " + entry.InternalClient + ":" + entry.InternalPort);
+                    int lease = UpnpClient.AddPortMappingWithFallbackAsync(gw, proto, testPort, adapter.IpAddress, 3389, 0, "RDP-UPnP-SelfTest-" + proto)
+                        .GetAwaiter().GetResult();
+                    Console.WriteLine("AddPortMapping " + proto + " OK (lease=" + lease + ")");
 
-                UpnpClient.DeletePortMappingAsync(gw, testPort).GetAwaiter().GetResult();
-                Console.WriteLine("DeletePortMapping OK (cleaned up)");
+                    var entry = UpnpClient.GetSpecificPortMappingAsync(gw, proto, testPort).GetAwaiter().GetResult();
+                    if (entry == null || entry.InternalPort != 3389 || entry.InternalClient != adapter.IpAddress)
+                    {
+                        Console.WriteLine("SELF-TEST FAIL: " + proto + " verification mismatch");
+                        return 2;
+                    }
+                    Console.WriteLine("Verify " + proto + " OK: :" + entry.ExternalPort + " -> " + entry.InternalClient + ":" + entry.InternalPort);
+
+                    UpnpClient.DeletePortMappingAsync(gw, proto, testPort).GetAwaiter().GetResult();
+                    Console.WriteLine("DeletePortMapping " + proto + " OK (cleaned up)");
+                }
                 Console.WriteLine("SELF-TEST PASSED");
                 return 0;
             }
