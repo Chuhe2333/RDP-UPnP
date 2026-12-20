@@ -1,6 +1,14 @@
+<div align="center">
+
+<img src="assets/icon.png" alt="RDP-UPnP" width="128" />
+
 # RDP-UPnP
 
-专为 **Windows 远程桌面（RDP, TCP 3389）** 设计的轻量级 UPnP 端口映射与自动保活工具。
+**专为 Windows 远程桌面（RDP, TCP+UDP 3389）设计的轻量级 UPnP 端口映射与自动保活工具**
+
+</div>
+
+---
 
 ## 为什么做这个工具？
 
