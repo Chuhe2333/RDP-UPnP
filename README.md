@@ -42,7 +42,3 @@
 
 - 请确保你的 Windows 账户使用强密码，并建议外网映射使用高位端口（如 `53389`）而非直接暴露 `3389`。
 - 若光猫 WAN 口为 CGNAT 内网 IP（如 `100.64.x.x`），IPv4 UPnP 映射仅在光猫本地生效，外网无法直连，建议联系运营商开通公网 IP 或使用 Tailscale / WireGuard 等加密组网方案。
-
-## License
-
-[MIT](LICENSE)
