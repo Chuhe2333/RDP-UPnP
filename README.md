@@ -1,50 +1,58 @@
 <div align="center">
 
-<img src="assets/icon.png" alt="RDP-UPnP" width="128" />
+<img src="assets/icon.png" alt="RDP-UPnP" width="112" />
 
 # RDP-UPnP
 
-**专为 Windows 远程桌面（RDP, TCP+UDP 3389）设计的轻量级 UPnP 端口映射与自动保活工具**
+**Windows 远程桌面（RDP）UPnP 端口映射与自动保活工具**
 
-简体中文 | [English](README.en.md)
+简体中文 · [English](README.en.md)
 
 </div>
 
 ---
 
-## 为什么做这个工具？
+## 作用
 
-- **绕过 Clash / Mihomo / VPN 路由干扰**：Windows 自带的 `HNetCfg.NATUPnP` 在开启 TUN 代理时容易将 SSDP 发现包发往虚拟网卡导致找不到网关。本工具直接绑定所选物理网卡 IP 发送 SSDP 组播，且 SOAP 请求强制绕过系统代理直连网关。
-- **UPnP 过期与光猫重启自动恢复**：支持优先申请永久租期（`0s`）并在路由器不支持时自动回退有限租期（`3600s`），同时内置定时巡检保活——一旦检测到映射过期、租期临近或光猫重启导致规则丢失，自动重新发现网关并补上 `3389` 映射。
-- **WAN IP / CGNAT 自动识别**：自动查询网关 `GetExternalIPAddress`，直观提示当前是否为公网 IPv4 或运营商 CGNAT 内网（`100.64.x.x`）。
-- **零依赖单文件**：基于 .NET Framework 4.8，Windows 10 / 11 开箱即用，体积仅数十 KB。
+- **一键映射 RDP 端口**：通过 UPnP 将路由器/光猫的外网端口（默认 `3389`，支持自定义）同时以 `TCP + UDP` 协议映射至本机 `:3389`。
+- **绕过代理与虚拟网卡干扰**：自动过滤 Clash / Mihomo / WSL / Hyper-V 等虚拟网卡，绑定物理网卡直连网关发包并绕过系统代理。
+- **自动巡检与断线恢复**：支持 `永久 (0s)`、`1 小时 (3600s)`、`24 小时 (86400s)` 租期（不支持永久时自动回退有限租期），默认每 5 分钟巡检一次，规则过期或光猫重启后自动补全映射。
+- **公网 IP 与 CGNAT 检测**：自动获取网关外网 IP，识别是否为公网 IPv4 或运营商 CGNAT 内网，并支持一键复制连接地址（`<WAN_IP>:<外网端口>`）。
+- **轻量常驻与开机自启**：单文件免安装依赖（Windows 10 / 11 开箱即用），支持开机自启、启动后自动开启映射与无托盘后台保活。
 
-## 功能特性
+---
 
-- 自动扫描并优先选中物理局域网网卡（自动过滤 Mihomo / Clash / WSL / Hyper-V 虚拟网卡）
-- 支持自定义外网端口（默认 `3389`），同时将 `TCP + UDP` 映射至本机 `:3389`（专精现代 RDP，兼顾稳定性与 UDP 低延迟）
-- 租期模式可选：`永久 (0s)`、`1 小时 (3600s)`、`24 小时 (86400s)`，自动兼容不同光猫/路由器
-- 定时巡检保活（默认每 5 分钟检查一次，丢失/过期自动续期）
-- 一键复制连接地址（`<WAN_IP>:<外网端口>`）
-- 启动后自动将自身同步复制到 `C:\Program Files\RDP-UPnP\RDP-UPnP.exe`，并自动在开始菜单（`%APPDATA%\Microsoft\Windows\Start Menu\Programs\RDP-UPnP.lnk`）创建快捷方式
-- 支持 Windows 开机自动启动、启动后自动开启映射
-- 无托盘常驻：点击关闭 `X` 隐藏到后台继续保活，再次双击 `RDP-UPnP.exe` 即可唤回主窗口；点击窗口内「彻底退出」强制清理网关上的 `TCP+UDP :3389` 旧映射并结束进程
+## 使用方式
 
-## 下载使用
+### 1. 下载与启动
 
-直接前往 [GitHub Releases](https://github.com/Chuhe2333/RDP-UPnP/releases/latest) 下载 `RDP-UPnP.exe` 双击运行即可，无需安装额外运行库。
+1. 前往 [GitHub Releases](https://github.com/Chuhe2333/RDP-UPnP/releases/latest) 下载最新的 `RDP-UPnP.exe`。
+2. 双击直接运行（首次运行会自动同步至 `C:\Program Files\RDP-UPnP\RDP-UPnP.exe` 并在开始菜单创建快捷方式）。
 
-## 本地构建
+### 2. 开启映射与日常操作
 
-无需安装 Visual Studio 或额外 SDK，Windows 自带 `csc.exe` 即可一键编译：
+1. 在界面确认已选中正确的**物理局域网网卡**，按需修改**外网端口**、**租期模式**与**巡检间隔**，点击开启映射即可。
+2. 映射成功后点击复制连接地址，在远程桌面客户端中直接连接。
+3. 可按需勾选**开机自动启动**与**启动后自动开启映射**。
+4. **后台保活与退出**：
+   - 点击窗口右上角 `X` 会隐藏到后台继续保活，再次双击程序或从开始菜单打开即可唤回主窗口。
+   - 点击窗口内的**「彻底退出」**会先清理网关上的 `TCP + UDP` 映射规则，再完全结束进程。
+
+### 3. 本地构建（可选）
+
+无需安装 Visual Studio 或额外 SDK，在项目目录执行即可使用系统自带 `csc.exe` 编译：
 
 ```powershell
 .\build.ps1
 ```
 
-编译产物位于 `dist\RDP-UPnP.exe`。
+产物输出至 `dist\RDP-UPnP.exe`。
 
-## 安全提示
+---
 
-- 请确保你的 Windows 账户使用强密码，并建议外网映射使用高位端口（如 `53389`）而非直接暴露 `3389`。
-- 若光猫 WAN 口为 CGNAT 内网 IP（如 `100.64.x.x`），IPv4 UPnP 映射仅在光猫本地生效，外网无法直连，建议联系运营商开通公网 IP 或使用 Tailscale / WireGuard 等加密组网方案。
+## 提示
+
+- **先开启路由器的 UPnP 功能**：使用前请确认光猫或主路由器管理后台已开启 UPnP。
+- **公网 IP 与 CGNAT 说明**：若界面识别到外网 IP 为运营商 CGNAT 内网地址（如 `100.64.x.x`），IPv4 UPnP 映射无法从公网直连，请联系运营商申请公网 IP 或改用 Tailscale / WireGuard 等组网方案。
+- **远程桌面安全建议**：请为 Windows 账户设置强密码，并建议将外网端口改为高位端口（如 `53389`），避免直接暴露默认 `3389` 端口。
+- **配置文件位置**：应用配置保存在 `%APPDATA%\RDP-UPnP\config.ini`。
